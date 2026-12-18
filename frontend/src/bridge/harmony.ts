@@ -29,6 +29,11 @@ interface Envelope {
   error?: string
 }
 
+interface TreeResult {
+  nodes?: TreeNode[]
+  truncated?: boolean
+}
+
 /** 原生侧读出来的 data URL 缓存（预览 `<img>` 是同步取值，不能每次都读盘） */
 const dataUrls = new Map<string, string>()
 
@@ -52,6 +57,13 @@ async function callAsync(n: HarmonyNative, method: string, args?: Record<string,
   if (typeof n.invokeAsync !== 'function') throw new Error('当前鸿蒙 App 的原生桥太旧，请重新打包安装')
   const raw = await Promise.resolve(n.invokeAsync(method, JSON.stringify(args ?? {})))
   return unwrap(typeof raw === 'string' ? raw : String(raw))
+}
+
+/** 原生 getTree 返回 { nodes, truncated }，这里兼容旧壳直接返回数组的情况 */
+function readTree(n: HarmonyNative): TreeNode[] {
+  const res = callSync(n, 'getTree') as TreeResult | TreeNode[]
+  if (Array.isArray(res)) return res
+  return res?.nodes ?? []
 }
 
 /** 真的挂上了原生桥吗：拿一次工作区状态，比 typeof 判断可靠 */
@@ -116,7 +128,7 @@ export function createHarmonyBridge(): PlatformBridge {
     if (!picked || !picked.uri) return null // 用户取消
     const dir = folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
     const prefix = dir ? `/${dir}/` : '/'
-    const known = pathsOf(await callSync(native, 'getTree') as TreeNode[])
+    const known = pathsOf(readTree(native))
     const name = uniqueName(safeName(picked.name || 'file'), n => known.has(prefix + n))
     const path = prefix + name
     await callAsync(native, 'copyTo', { uri: picked.uri, path })
@@ -158,7 +170,7 @@ export function createHarmonyBridge(): PlatformBridge {
     // ---------------------------------------------------------------- 文件树
 
     async getTree() {
-      return callSync(native, 'getTree') as TreeNode[]
+      return readTree(native)
     },
 
     async readFile(path) {
@@ -256,6 +268,16 @@ export function createHarmonyBridge(): PlatformBridge {
     async readAssetDataUrl(path) {
       const res = callSync(native, 'readDataUrl', { path }) as { dataUrl?: string }
       return res?.dataUrl || ''
+    },
+
+    /** 软键盘兜底：聚焦网页可编辑元素后 ArkWeb 没主动拉起时，由原生调 IME 补弹 */
+    async ensureKeyboard() {
+      try {
+        const res = await callAsync(native, 'showKeyboard')
+        return (res as Record<string, unknown>) || { keyboard: true }
+      } catch (e) {
+        return { keyboard: false, reason: e instanceof Error ? e.message : String(e) }
+      }
     },
 
     // 设置项（localStorage）、外部打开/拖拽事件、待处理深链：仍用 mock 实现

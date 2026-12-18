@@ -757,7 +757,12 @@ export const useWorkspace = defineStore('workspace', {
 
     async updateSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
       this.settings[key] = value
-      await bridge.setSetting(key, String(value))
+      try {
+        await bridge.setSetting(key, String(value))
+      } catch (e) {
+        // 存储不可用（配额/WebView 策略）不能阻断本次会话里已经生效的设置
+        console.warn('[settings] 持久化失败：', key, e)
+      }
     },
 
     /** 把 dataUrl 图片导入资源目录，返回插入文本用的相对路径 */

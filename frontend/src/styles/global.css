@@ -94,6 +94,30 @@ button, .tree-row, .tree-row .label, .ol-row, .ol-text, .fmt-toolbar, .topbar,
     pointer-events: none; /* 别让它挡住正文的点击 */
   }
 }
+
+/* 原生壳（安卓 / 鸿蒙）不一定被媒体查询识别为粗指针（平板模拟器常报 fine pointer），
+   用显式类名再兜一层，保证平板模式下的 Monaco 输入替身可选中且有非零尺寸。 */
+.native-shell .monaco-host .monaco-editor,
+.native-shell .monaco-host .monaco-editor .view-lines,
+.native-shell .monaco-host .monaco-editor .view-line,
+.native-shell .monaco-host .monaco-editor .lines-content,
+.native-shell .monaco-host .monaco-editor .native-edit-context,
+.native-shell .monaco-host .monaco-editor textarea.inputarea,
+.native-shell .monaco-host .monaco-editor .ime-text-area {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.native-shell .monaco-host .monaco-editor .native-edit-context,
+.native-shell .monaco-host .monaco-editor textarea.inputarea {
+  width: 1px !important;
+  height: 1px !important;
+  min-width: 1px;
+  min-height: 1px;
+  opacity: 0;
+  z-index: 25;
+  pointer-events: none;
+}
 /* 弹窗（设置 / 提示 / 确认）属于界面外壳：文字不可左键拖选，
    只有其中的输入控件保留文本选择与光标 */
 .dialog {

@@ -16,6 +16,7 @@
 import { common } from '@kit.AbilityKit';
 import { print } from '@kit.BasicServicesKit';
 import { fileUri, fileIo as fs, picker } from '@kit.CoreFileKit';
+import { inputMethod } from '@kit.IMEKit';
 import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -111,6 +112,12 @@ interface NameOut {
 
 interface PrintOut {
   printed: boolean;
+}
+
+interface KeyboardOut {
+  keyboard: boolean;
+  shown: boolean;
+  reason?: string;
 }
 
 interface VersionOut {
@@ -342,6 +349,20 @@ export class XmdBridge {
       if (method === 'openUrl') {
         await this.openUrl(this.str(a.url));
         return nothing();
+      }
+      if (method === 'showKeyboard') {
+        try {
+          // 网页里的 input / contenteditable / Monaco 输入替身已经聚焦，但 ArkWeb 在平板
+          // 外壳下有时不会自己拉起输入法，这里显式请求一次系统软键盘
+          await inputMethod.getController().showTextInput();
+          const ok: KeyboardOut = { keyboard: true, shown: true };
+          return okEnvelope(JSON.stringify(ok));
+        } catch (e) {
+          const err: Error = e as Error;
+          hilog.warn(DOMAIN, TAG, 'showKeyboard 失败：%{public}s', messageOf(err));
+          const out: KeyboardOut = { keyboard: false, shown: false, reason: messageOf(err) };
+          return okEnvelope(JSON.stringify(out));
+        }
       }
       return errEnvelope('未知的异步原生方法：' + method);
     } catch (e) {
@@ -628,7 +649,11 @@ export class XmdBridge {
     const file: fs.File = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
     try {
       if (bytes.length > 0) {
-        fs.writeSync(file.fd, bytes);
+        // fs.writeSync 要求 ArrayBuffer / string；Uint8Array 直接传在部分设备/API 上会报
+        // 13900020 Invalid argument，表现就是所有保存/写入静默失败
+        const copy: Uint8Array = new Uint8Array(bytes.length);
+        copy.set(bytes);
+        fs.writeSync(file.fd, copy.buffer as ArrayBuffer);
       }
     } finally {
       fs.closeSync(file);

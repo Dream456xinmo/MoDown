@@ -8,6 +8,7 @@ import {
   effectiveLayout,
   stableLayoutSize,
   isAndroidShell,
+  isNativeShell,
   CAN_SWITCH_DEVICE,
   IS_MOBILE_BUILD,
   type DeviceMode,
@@ -443,7 +444,7 @@ greet("MoDown")
 </script>
 
 <template>
-  <div class="app" :class="[ws.resolvedTheme, isMobile ? 'device-mobile' : 'device-pc']">
+  <div class="app" :class="[ws.resolvedTheme, isMobile ? 'device-mobile' : 'device-pc', isNativeShell() ? 'native-shell' : '']">
     <TopBar
       :mobile="isMobile"
       :device-label="deviceText"

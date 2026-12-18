@@ -1,5 +1,5 @@
 import { bridge } from '../bridge'
-import { isAndroidShell } from '../utils/device'
+import { isAndroidShell, isHarmonyShell } from '../utils/device'
 
 /**
  * 安卓 WebView 的软键盘兜底。
@@ -25,7 +25,7 @@ import { isAndroidShell } from '../utils/device'
  * 与 `utils/device.ts` 的 `stableLayoutSize` 配合（两者互不替代）：
  * 那个负责「键盘压矮视口时别把外壳和编辑器 DOM 换掉」，这个负责「Chromium 真没弹时补一刀」。
  *
- * 仅 Android 原生壳生效（旧 APK 没有 `showKeyboard` → 失败一次即停用），桌面 / 浏览器 / 鸿蒙不受影响。
+ * Android 与鸿蒙原生壳生效（旧壳没有 `ensureKeyboard` → 直接跳过），桌面 / 浏览器不受影响。
  */
 
 /** 认定「轻点」的最大位移（px） */
@@ -92,7 +92,7 @@ export function softKeyboardVisible(): boolean {
  * @param onFail 原生补弹后键盘仍不可见时的回报（只报一次），用于把设备上的真实原因带回来
  */
 export function installSoftKeyboardFallback(onFail?: (info: string) => void): void {
-  if (!isAndroidShell()) return
+  if (!isAndroidShell() && !isHarmonyShell()) return
   const ask = bridge.ensureKeyboard
   if (typeof ask !== 'function') return
 

@@ -119,3 +119,8 @@ export function isAndroidShell(): boolean {
   if (!w.Capacitor?.isNativePlatform?.()) return false
   return /Android/i.test(navigator.userAgent)
 }
+
+/** 是否跑在鸿蒙 ArkWeb 原生壳（mobile/HarmonyOS） */
+export function isHarmonyShell(): boolean {
+  return !!(window as any).nativeHarmony
+}

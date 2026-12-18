@@ -84,6 +84,8 @@ const snapshot = { ...ws.settings } as Settings
 
 async function cancel() {
   for (const key of Object.keys(snapshot) as (keyof Settings)[]) {
+    // 界面模式切换会立即重建整页外壳，不能等退出设置时回滚，否则会看起来「切了没用」
+    if (key === 'deviceMode') continue
     if (ws.settings[key] !== snapshot[key]) {
       await ws.updateSetting(key as any, snapshot[key] as any)
     }
@@ -180,7 +182,7 @@ const appVersion = '0.1.2'
   <div class="dialog-mask settings-mask" :class="{ full: props.mobile }">
     <div class="dialog settings" :class="{ full: props.mobile }" @click.stop>
       <div class="set-head">
-        <button v-if="props.mobile" class="set-back" title="返回" @click="cancel">
+        <button v-if="props.mobile" class="set-back" title="返回" @click="confirm">
           <IconSvg name="back" :size="18" />
         </button>
         <h3>设置</h3>

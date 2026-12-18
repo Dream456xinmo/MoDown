@@ -272,12 +272,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File d:\MoDown\mobile\build-hap.p
 
 壳要点（三个 `.ets` 全是手写，**不是** hionic/Capacitor 生成工程）：
 
-- `entry/src/main/ets/pages/Index.ets`：唯一页面 = 铺满全屏的 `Web($rawfile('index.html'))`，`javaScriptProxy` 把
-  `XmdBridge` 挂成 `window.nativeHarmony`（`methodList:['invoke']` + `asyncMethodList:['invokeAsync']`，静态属性绑 Web 组件的
-  controller——将来若改成动态加载页面/加新 Web 组件，需要在新 controller 上重新挂）。
+- `entry/src/main/ets/pages/Index.ets`：唯一页面 = 铺满全屏的 ArkWeb，**不直接用 `$rawfile('index.html')`**：`resource://`
+  页面 origin 为 null，部分 ArkWeb 版本会按 CORS 拦截 `<script type="module">` / 动态 import / Worker 导致整页空白。
+  改为加载虚拟源 `https://modown.local/index.html`，用 `.onInterceptRequest` 把该源下的资源从 rawfile 回源（其余请求返回 null 走网络，
+  远程 http 图片靠 `.mixedMode(MixedMode.All)` 放行）；这样 ES Module、localStorage、Worker 都有正常同源环境。
+  `javaScriptProxy` 把 `XmdBridge` 挂成 `window.nativeHarmony`（`methodList:['invoke']` + `asyncMethodList:['invokeAsync']`，
+  静态属性绑 Web 组件的 controller——将来若改成动态加载页面/加新 Web 组件，需要在新 controller 上重新挂）。
+  另加了 `.onConsole` / `.onErrorReceive` 的 hilog 错误输出便于排查白屏。
 - `entry/src/main/ets/bridge/XmdBridge.ets`：原生方法名——同步 `version / listWorkspaces / useWorkspace / removeWorkspace /
   getTree / readText / writeText / writeDataUrl / readDataUrl / createFile / createDir / renameItem / removeItem /
-  setBackDepth / takePendingOpen`，异步 `pickDirectory / pickDoc / copyTo / saveAs / exportPdf / openUrl`；
+  setBackDepth / takePendingOpen`，异步 `pickDirectory / pickDoc / copyTo / saveAs / exportPdf / openUrl / showKeyboard`；
   改了哪一侧都要跟 `frontend/src/bridge/harmony.ts` 同步。本地工作区根 = 沙箱 `files/workspace`（真实落盘，启动时 `seedWelcome` 铺 README）。
 - `entry/src/main/module.json5`：只申请 `ohos.permission.INTERNET`（预览页远程图片）+ `ohos.permission.PRINT`（导出 PDF）。
 
