@@ -1,17 +1,15 @@
 import type { TreeNode } from './types'
 
 /**
- * 浏览器（Chromium / Electron 同源）的「真实目录工作区」实现。
+ * 浏览器（Chromium / Electron 同源）的「真实目录工作区」实现，走 File System Access API。
  *
- * 优先走 File System Access API（`showDirectoryPicker`），可读写真实系统目录；
- * 该 API 只在安全上下文（HTTPS / localhost）的 Chromium 内核里存在。若当前是
- * HTTP 局域网地址或 Firefox / Safari 等不支持的环境，则自动退化为
- * `<input webkitdirectory>` 导入目录副本：文件树 / 预览 / 编辑都可用，修改保存在
- * IndexedDB（标记为「网页副本」），不会写回原磁盘，但不会再出现「打不开系统目录」。
+ * 用途：没有原生插件的环境（网页预览、鸿蒙壳）也能让「打开文件夹 → 打开系统目录」
+ * 选中一个**真实目录**并直接读写它，语义与安卓的 SAF 目录一致：
+ * 路径都是「工作区相对路径」（`/notes/a.md`），目录句柄负责落地。
  *
  * 目录句柄不能 JSON 序列化，所以记录分两处存：
  * - 名字与顺序：localStorage（见 mock.ts 的工作区记录）
- * - 句柄本体：IndexedDB（本文件的 `keepHandle` / `acquireHandle`；网页副本存快照）
+ * - 句柄本体：IndexedDB（本文件的 `keepHandle` / `acquireHandle`）
  */
 
 /** 与安卓插件同款的防爆保护：SAF / 目录遍历都可能遇到超大目录 */
@@ -23,248 +21,9 @@ export type DirHandle = any
 type Dir = DirHandle
 type FileHandle = any
 
-/** 浏览器是否支持原生选目录（需安全上下文 + Chromium 内核） */
+/** 浏览器是否支持选目录（Firefox / Safari 不支持，UI 会给出提示） */
 export function fsAccessSupported(): boolean {
   return typeof (window as any).showDirectoryPicker === 'function'
-}
-
-/* ------------------------------------------------------------------ 网页副本回退实现
-   没有 showDirectoryPicker 时用 <input webkitdirectory> 选目录，把目录内容装进一套
-   内存 / IndexedDB 的句柄结构里：接口与 File System Access 的 FileSystemDirectoryHandle
-   保持一致，上面的路径解析、文件树、读写函数可以原样复用。 */
-
-interface FallbackSnapshot {
-  __xmdFallbackSnapshot: true
-  name: string
-  dirs: string[]
-  files: { path: string; type: string; data: Blob }[]
-}
-
-class FallbackFile {
-  readonly kind = 'file' as const
-  readonly name: string
-  readonly root: FallbackDir
-  blob: Blob
-
-  constructor(name: string, root: FallbackDir, blob?: Blob) {
-    this.name = name
-    this.root = root
-    this.blob = blob ?? new Blob([])
-  }
-
-  async getFile(): Promise<File> {
-    return new File([this.blob], this.name, { type: this.blob.type || '' })
-  }
-
-  async createWritable() {
-    const parts: BlobPart[] = []
-    const root = this.root
-    const self = this
-    return {
-      async write(data: any) {
-        if (typeof data === 'string' || data instanceof Blob || data instanceof ArrayBuffer) {
-          parts.push(data)
-        } else if (ArrayBuffer.isView(data)) {
-          parts.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
-        } else {
-          parts.push(String(data ?? ''))
-        }
-      },
-      async close() {
-        self.blob = new Blob(parts, { type: self.blob.type || '' })
-        await root.save()
-      },
-      async abort() {}
-    }
-  }
-}
-
-class FallbackDir {
-  readonly kind = 'directory' as const
-  readonly name: string
-  readonly children = new Map<string, FallbackDir | FallbackFile>()
-  readonly root: FallbackDir
-  /** IndexedDB 里的工作区 id（keepHandle 时填写） */
-  storeKey = ''
-  __xmdFallback = true
-  __xmdId = ''
-
-  constructor(name: string, root?: FallbackDir) {
-    this.name = name
-    this.root = root ?? this
-  }
-
-  async queryPermission() {
-    return 'granted'
-  }
-
-  async requestPermission() {
-    return 'granted'
-  }
-
-  async getDirectoryHandle(name: string, opts: { create?: boolean } = {}): Promise<FallbackDir> {
-    const hit = this.children.get(name)
-    if (hit) {
-      if (hit.kind !== 'directory') throw new DOMException('同名项不是目录：' + name, 'TypeMismatchError')
-      return hit as FallbackDir
-    }
-    if (!opts.create) throw new DOMException('目录不存在：' + name, 'NotFoundError')
-    const dir = new FallbackDir(name, this.root)
-    this.children.set(name, dir)
-    return dir
-  }
-
-  async getFileHandle(name: string, opts: { create?: boolean } = {}): Promise<FallbackFile> {
-    const hit = this.children.get(name)
-    if (hit) {
-      if (hit.kind !== 'file') throw new DOMException('同名项不是文件：' + name, 'TypeMismatchError')
-      return hit as FallbackFile
-    }
-    if (!opts.create) throw new DOMException('文件不存在：' + name, 'NotFoundError')
-    const file = new FallbackFile(name, this.root)
-    this.children.set(name, file)
-    return file
-  }
-
-  async removeEntry(name: string, opts: { recursive?: boolean } = {}) {
-    const hit = this.children.get(name)
-    if (!hit) throw new DOMException('不存在：' + name, 'NotFoundError')
-    if (hit.kind === 'directory' && !opts.recursive && hit.children.size > 0) {
-      throw new DOMException('目录非空：' + name, 'InvalidModificationError')
-    }
-    this.children.delete(name)
-    await this.root.save()
-  }
-
-  async *entries(): AsyncGenerator<[string, FallbackDir | FallbackFile]> {
-    for (const [name, node] of this.children) yield [name, node]
-  }
-
-  async *values(): AsyncGenerator<FallbackDir | FallbackFile> {
-    for (const node of this.children.values()) yield node
-  }
-
-  snapshot(): FallbackSnapshot {
-    const dirs: string[] = []
-    const files: { path: string; type: string; data: Blob }[] = []
-    const walk = (dir: FallbackDir, prefix: string) => {
-      for (const [name, node] of dir.children) {
-        const path = prefix ? `${prefix}/${name}` : name
-        if (node.kind === 'directory') {
-          dirs.push(path)
-          walk(node, path)
-        } else {
-          files.push({ path, type: node.blob.type || '', data: node.blob })
-        }
-      }
-    }
-    walk(this, '')
-    return { __xmdFallbackSnapshot: true, name: this.root.name, dirs, files }
-  }
-
-  async save() {
-    if (!this.storeKey) return
-    try {
-      await idbSet(this.storeKey, this.snapshot())
-    } catch {
-      // IndexedDB 不可用（隐私模式 / 配额满）时仅本次会话可用，不阻塞编辑
-    }
-  }
-}
-
-function fallbackFromSnapshot(snap: FallbackSnapshot, id: string): FallbackDir {
-  const root = new FallbackDir(String(snap.name || '系统目录'))
-  root.storeKey = id
-  root.__xmdId = id.replace(/^sys:/, '')
-  const ensure = (rel: string): FallbackDir => {
-    let dir = root
-    for (const seg of rel.split('/').filter(Boolean)) {
-      const hit = dir.children.get(seg)
-      if (hit) {
-        if (hit.kind !== 'directory') throw new Error('网页副本快照目录结构损坏')
-        dir = hit as FallbackDir
-      } else {
-        const child = new FallbackDir(seg, root)
-        dir.children.set(seg, child)
-        dir = child
-      }
-    }
-    return dir
-  }
-  for (const d of snap.dirs || []) ensure(String(d))
-  for (const f of snap.files || []) {
-    const parts = String(f.path || '').split('/').filter(Boolean)
-    const base = parts.pop()
-    if (!base) continue
-    const parent = ensure(parts.join('/'))
-    const blob = f.data instanceof Blob ? f.data : new Blob([])
-    parent.children.set(base, new FallbackFile(base, root, blob))
-  }
-  return root
-}
-
-/** 没有 File System Access 时用隐藏的 webkitdirectory input 选目录，返回网页副本句柄 */
-async function pickDirectoryFallback(): Promise<{ id: string; name: string; handle: Dir } | null> {
-  if (typeof document === 'undefined') throw new Error('当前环境不支持选择系统目录')
-  const input = document.createElement('input')
-  if (!('webkitdirectory' in input)) {
-    throw new Error('当前浏览器不支持选择系统目录，请改用 Chrome / Edge 的 localhost 或 HTTPS 地址，或使用桌面版 / 安卓 App')
-  }
-  return await new Promise((resolve, reject) => {
-    let settled = false
-    const onFocus = () => {
-      // 有些浏览器取消选择时不派发 cancel 事件，靠窗口重新获焦兜底
-      window.setTimeout(() => {
-        if (!settled && !input.files?.length) finish(null)
-      }, 600)
-    }
-    const cleanup = () => {
-      window.removeEventListener('focus', onFocus)
-      input.remove()
-    }
-    const finish = (val: { id: string; name: string; handle: Dir } | null) => {
-      if (settled) return
-      settled = true
-      cleanup()
-      resolve(val)
-    }
-    const readPicked = async () => {
-      const files = Array.from(input.files || [])
-      if (!files.length) return finish(null)
-      try {
-        const relPaths = files.map(f => String((f as any).webkitRelativePath || f.name))
-        const rootName = relPaths[0]?.includes('/') ? relPaths[0].split('/')[0] : '系统目录'
-        const root = new FallbackDir(rootName)
-        let count = 0
-        for (let i = 0; i < files.length; i++) {
-          if (count++ >= MAX_NODES) break
-          const parts = relPaths[i].split('/').filter(Boolean)
-          if (relPaths[i].includes('/')) parts.shift()
-          const base = parts.pop()
-          if (!base) continue
-          let dir = root
-          for (const seg of parts) dir = await dir.getDirectoryHandle(seg, { create: true })
-          const fh = await dir.getFileHandle(base, { create: true })
-          fh.blob = files[i]
-        }
-        const tag = 'fallback:' + encodeURIComponent(rootName)
-        root.__xmdId = tag
-        finish({ id: 'sys:' + tag, name: rootName, handle: root })
-      } catch (e) {
-        reject(e)
-      }
-    }
-    input.type = 'file'
-    input.multiple = true
-    input.setAttribute('webkitdirectory', '')
-    input.setAttribute('directory', '')
-    input.style.display = 'none'
-    input.addEventListener('change', () => void readPicked())
-    input.addEventListener('cancel', () => finish(null))
-    window.addEventListener('focus', onFocus, { once: true })
-    document.body.appendChild(input)
-    input.click()
-  })
 }
 
 // ------------------------------------------------------------------ 句柄持久化
@@ -324,12 +83,7 @@ const cache = new Map<string, Dir>()
 export async function keepHandle(id: string, handle: Dir) {
   cache.set(id, handle)
   try {
-    if ((handle as any).__xmdFallback) {
-      ;(handle as any).storeKey = id
-      await idbSet(id, (handle as any).snapshot())
-    } else {
-      await idbSet(id, handle)
-    }
+    await idbSet(id, handle)
   } catch {
     // 存不下（隐私模式等）也只是重启后需要重新选目录，本次会话仍可用
   }
@@ -347,9 +101,7 @@ export async function acquireHandle(
   let h = cache.get(id)
   if (!h) {
     try {
-      const stored = await idbGet<any>(id)
-      if (stored && stored.__xmdFallbackSnapshot) h = fallbackFromSnapshot(stored as FallbackSnapshot, id)
-      else if (stored) h = stored as Dir
+      h = await idbGet<Dir>(id)
     } catch {
       h = undefined
     }
@@ -382,11 +134,23 @@ export async function dropHandle(id: string) {
 }
 
 /**
+ * 浏览器不能原生打开系统目录的原因（空串表示当前环境可用）。
+ * File System Access API 只在 Chromium 内核 + 安全上下文（HTTPS / localhost）下存在。
+ */
+export function directoryPickerBlockedReason(): string {
+  if (fsAccessSupported()) return ''
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    return '当前是 HTTP 非安全地址，浏览器禁止直接打开系统目录。请改用 Chrome / Edge 访问 http://localhost 或 HTTPS 地址。'
+  }
+  return '当前浏览器不支持直接打开系统目录，请改用 Chrome / Edge（Chromium 内核）。'
+}
+
+/**
  * 弹系统目录选择器。必须在用户手势里调用（对话框按钮的 click 链路满足）。
  * 返回 null＝用户取消；不支持该 API 时抛错，由调用方显示在对话框里。
  */
 export async function pickDirectory(): Promise<{ id: string; name: string; handle: Dir } | null> {
-  if (!fsAccessSupported()) return pickDirectoryFallback()
+  if (!fsAccessSupported()) throw new Error(directoryPickerBlockedReason())
   let handle: Dir
   try {
     handle = await (window as any).showDirectoryPicker({ mode: 'readwrite', id: 'xmd-workspace' })
@@ -537,7 +301,6 @@ export async function createFileAt(root: Dir, path: string) {
 export async function createDirAt(root: Dir, path: string) {
   let dir = root
   for (const seg of segments(path)) dir = await dir.getDirectoryHandle(seg, { create: true })
-  if ((root as any).__xmdFallback) await (root as any).save?.()
 }
 
 export async function removeAt(root: Dir, path: string) {

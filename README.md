@@ -105,7 +105,11 @@ wails build -platform windows/amd64
 ```powershell
 cd d:\MoDown\frontend
 npm run dev          # http://localhost:5173
+npm run dev:https    # https://localhost:5173（自签名证书，局域网/其它设备调试用）
 ```
+
+> 网页版「打开文件夹 → 打开系统目录」调用浏览器的 File System Access API，需要 Chrome / Edge
+> 且页面处于安全上下文（`localhost` 或 HTTPS）。HTTP 局域网地址会提示改用 localhost / HTTPS。
 
 Android APK（手机/平板界面 + 原生壳）：
 

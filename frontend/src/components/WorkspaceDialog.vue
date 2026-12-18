@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { bridge } from '../bridge'
+import { directoryPickerBlockedReason } from '../bridge/fsAccess'
 import {
   workspaceDialogState as st,
   workspaceDialogDone,
@@ -16,6 +17,10 @@ import IconSvg from './IconSvg.vue'
  * 列表＝打开记录：本地工作区恒在、不可删；系统目录可逐条移除（只删记录）。
  */
 const canPick = computed(() => !!bridge.supportsWorkspaces && !!bridge.pickWorkspace)
+/** 仅浏览器 Mock 桥提示：HTTP 非安全地址 / 非 Chromium 无法原生打开系统目录 */
+const browserPickHint = computed(() =>
+  bridge.platform === 'browser' ? directoryPickerBlockedReason() : ''
+)
 
 async function choose(item: WorkspaceInfo) {
   if (st.busy) return
@@ -84,6 +89,7 @@ async function removeItem(item: WorkspaceInfo, ev: Event) {
       </div>
 
       <p v-if="st.error" class="ws-err">{{ st.error }}</p>
+      <p v-else-if="browserPickHint" class="ws-hint">{{ browserPickHint }}</p>
 
       <div class="footer">
         <button @click="workspaceDialogDone(null)">取消</button>
@@ -162,5 +168,11 @@ async function removeItem(item: WorkspaceInfo, ev: Event) {
   font-size: 12px;
   color: #d9534f;
   word-break: break-all;
+}
+.ws-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-dim);
 }
 </style>

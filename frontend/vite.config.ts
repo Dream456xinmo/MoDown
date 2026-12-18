@@ -1,13 +1,15 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 
 // base './' 保证产物可被 Wails / Capacitor / ArkWeb 以本地路径加载
 // mode 决定编译目标（编译期固定，运行期不可切换）：
 //   默认 build                  → PC 版，界面固定 PC
 //   build --mode mobile         → 移动端版，界面可选 手机 / 平板
 export default defineConfig(({ mode }) => ({
-  plugins: [vue()],
+  // npm run dev:https（--mode https）启用自签名 HTTPS：File System Access API 需要安全上下文
+  plugins: [vue(), ...(mode === 'https' ? [basicSsl()] : [])],
   base: './',
   define: {
     __XMD_TARGET__: JSON.stringify(mode === 'mobile' ? 'mobile' : 'pc')
