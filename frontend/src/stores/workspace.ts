@@ -396,7 +396,7 @@ export const useWorkspace = defineStore('workspace', {
       clearAssetSrcCache()
       if (this.settings.workspaceRoot !== '/') await this.updateSetting('workspaceRoot', '/')
       await this.refreshTree()
-      this.notifyOk(`已打开工作区：${ws.name}`)
+      this.notifyOk(ws.note ? `已打开工作区：${ws.name} · ${ws.note}` : `已打开工作区：${ws.name}`)
     },
 
     /**

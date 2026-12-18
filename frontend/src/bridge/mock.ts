@@ -176,13 +176,15 @@ async function buildState(): Promise<WorkspaceState> {
   for (const rec of readWsRecords()) {
     // 这里不能用 ask：列表渲染不在用户手势里，只能查不能请求
     const { perm } = await fsa.acquireHandle(rec.id)
+    const isFallback = rec.id.startsWith('sys:fallback:')
     items.push({
       id: rec.id,
       kind: 'system',
       name: rec.name,
       uri: rec.name,
       removable: true,
-      available: perm !== 'none'
+      available: perm !== 'none',
+      note: isFallback ? '网页副本：当前环境不支持直接读写系统目录，修改只保存在浏览器中' : undefined
     })
   }
   return { active: activeId, items }
@@ -231,14 +233,24 @@ export const mockBridge: PlatformBridge = {
   async pickWorkspace() {
     const picked = await fsa.pickDirectory()
     if (!picked) return null // 用户取消
+    const fallback = !!(picked.handle as any).__xmdFallback
+    const displayName = fallback ? `${picked.name}（网页副本）` : picked.name
     const list = readWsRecords().filter(r => r.id !== picked.id)
-    list.unshift({ id: picked.id, name: picked.name })
+    list.unshift({ id: picked.id, name: displayName })
     writeWsRecords(list)
     await fsa.keepHandle(picked.id, picked.handle)
     activeId = picked.id
     writeActiveId(picked.id)
     knownPaths = new Set()
-    return { id: picked.id, kind: 'system', name: picked.name, uri: picked.name, removable: true, available: true }
+    return {
+      id: picked.id,
+      kind: 'system',
+      name: displayName,
+      uri: picked.name,
+      removable: true,
+      available: true,
+      note: fallback ? '当前环境不支持直接读写系统目录，修改只保存在浏览器中' : undefined
+    }
   },
 
   async useWorkspace(id) {

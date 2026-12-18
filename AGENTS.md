@@ -153,7 +153,9 @@ PC 的 `frontend/dist` 不受影响（详见 3.6）。鸿蒙复用**同一份** 
     `mobile/Android/app/src/main/java/com/modown/app/XmdFsPlugin.java` 实现（SAF `ACTION_OPEN_DOCUMENT_TREE`
     + `DocumentsContract` + 持久化 URI 授权，记录与活动项存 SharedPreferences，冷启动自动恢复）；
     浏览器 / Electron 等没有原生桥的宿主走 `frontend/src/bridge/fsAccess.ts`（File System Access API，
-    名字记 localStorage、目录句柄记 IndexedDB，Firefox / Safari 不支持时按钮报中文错）。
+    名字记 localStorage、目录句柄记 IndexedDB；Firefox / Safari 或 HTTP 非安全上下文没有
+    `showDirectoryPicker` 时自动退化为 `<input webkitdirectory>` 导入「网页副本」，文件树/编辑/预览
+    可用，修改保存在 IndexedDB，不会写回原磁盘）。
     鸿蒙壳有原生桥但**给不了系统目录工作区**（NEXT 无目录级持久授权，见 3.7）。
   - 切换工作区时相对路径会失效，`activateWorkspace()` 会先清空当前文档再刷新文件树（`frontend/src/stores/workspace.ts`）；
     活动工作区 id 由 `refreshTree()` 里的 `syncWorkspace()` 向宿主问一次（`wsSynced` 保证只问一次）。

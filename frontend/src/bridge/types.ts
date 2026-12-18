@@ -48,6 +48,8 @@ export interface WorkspaceInfo {
   removable: boolean
   /** 授权是否仍然有效（被系统回收、目录被删时 false） */
   available?: boolean
+  /** 额外说明（如网页版无 File System Access 时的「网页副本」提示） */
+  note?: string
 }
 
 /** 工作区记录列表 + 当前活动项 */
