@@ -6,6 +6,7 @@ import { installMonacoSnippets } from '../utils/monacoSnippets'
 import { expandEmmetAtCursor, registerEmmet } from '../utils/monacoEmmet'
 import { registerBasicCompletions } from '../utils/monacoCompletions'
 import { saveCurrent } from '../utils/shortcuts'
+import { registerEditorMenuAdapter } from '../composables/editorMenu'
 import IconSvg from './IconSvg.vue'
 
 /**
@@ -33,6 +34,7 @@ const host = ref<HTMLElement>()
 const editor = shallowRef<monaco.editor.IStandaloneCodeEditor | null>(null)
 let applying = false
 let modelPath = ''
+let unregisterMenu: (() => void) | null = null
 
 /** 外观设置（设置页控制；工具条不再放字号/换行按钮） */
 const fontSize = ref(ws.settings.editorFontSize)
@@ -156,6 +158,8 @@ onMounted(() => {
     editor.value = monaco.editor.create(host.value, {
       model: initialModel,
       theme: ws.resolvedTheme === 'dark' ? 'vs-dark' : 'vs',
+      // 右键菜单由应用统一的 Vue 全局菜单接管，关闭 Monaco / 浏览器自带菜单
+      contextmenu: false,
       automaticLayout: true,
       // ---- 以下按 VSCode 网页版的默认值 ----
       fontFamily: "'Droid Sans Mono', 'monospace', monospace, 'Droid Sans Fallback'",
@@ -223,6 +227,37 @@ onMounted(() => {
       const v = editor.value!.getValue()
       if (v !== ws.content) ws.setContent(v)
     })
+
+    // 全局右键菜单：Monaco 的选区与剪贴板动作走内置 command / action
+    const hasSelection = () => {
+      const sel = editor.value?.getSelection()
+      if (!sel) return false
+      return sel.startLineNumber !== sel.endLineNumber || sel.startColumn !== sel.endColumn
+    }
+    const runAction = (id: string) => {
+      editor.value?.focus()
+      // 用 trigger 统一走命令服务：selectAll 这类核心命令不在 getAction() 的 _actions 表里
+      editor.value?.trigger('contextmenu', id, null)
+    }
+    unregisterMenu = registerEditorMenuAdapter(host.value, {
+      canUndo: () => editor.value?.getModel()?.canUndo() ?? false,
+      canRedo: () => editor.value?.getModel()?.canRedo() ?? false,
+      canCut: hasSelection,
+      canCopy: hasSelection,
+      canPaste: () => !!editor.value,
+      undo: () => {
+        editor.value?.focus()
+        editor.value?.trigger('contextmenu', 'undo', null)
+      },
+      redo: () => {
+        editor.value?.focus()
+        editor.value?.trigger('contextmenu', 'redo', null)
+      },
+      cut: () => runAction('editor.action.clipboardCutAction'),
+      copy: () => runAction('editor.action.clipboardCopyAction'),
+      paste: () => runAction('editor.action.clipboardPasteAction'),
+      selectAll: () => runAction('editor.action.selectAll')
+    })
   } catch (e: any) {
     console.error(e)
     ws.notifyFail(`VSCode 编辑器初始化失败：${String(e?.message ?? e)}`)
@@ -254,6 +289,8 @@ watch(
 watch(() => ws.currentPath, () => switchModel())
 
 onBeforeUnmount(() => {
+  unregisterMenu?.()
+  unregisterMenu = null
   if (editor.value) {
     if (modelPath) viewStateCache.set(modelPath, editor.value.saveViewState())
     editor.value.dispose()

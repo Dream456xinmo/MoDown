@@ -4,11 +4,14 @@ import { EditorView, keymap } from '@codemirror/view'
 import { Compartment, EditorState } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { basicSetup } from 'codemirror'
+import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/commands'
 import { useWorkspace } from '../stores/workspace'
 import { codemirrorLangFor, langFromPath } from '../utils/languages'
 import { saveCurrent } from '../utils/shortcuts'
 import { cmPositions, savePos } from '../utils/editorState'
 import { vPinch } from '../composables/pinchZoom'
+import { registerEditorMenuAdapter } from '../composables/editorMenu'
+import { readClipboardText, writeClipboardText } from '../utils/clipboard'
 
 const ws = useWorkspace()
 const host = ref<HTMLElement>()
@@ -16,6 +19,7 @@ let view: EditorView | null = null
 let suppress = false
 /** 当前 CodeMirror 状态对应的文件路径（切换时用来保存光标/滚动） */
 let statePath = ''
+let unregisterMenu: (() => void) | null = null
 
 /**
  * 编辑器当前对应「哪一份内容」（与富文本编辑器同一套约定）。
@@ -122,6 +126,63 @@ onMounted(() => {
   boundText = ws.content
   statePath = ws.currentPath
   window.addEventListener('xmd-goto', onGoto as EventListener)
+
+  // 全局右键菜单：CodeMirror 的选区、撤销栈与粘贴走 EditorView API
+  unregisterMenu = registerEditorMenuAdapter(host.value!, {
+    canUndo: () => !!view && undoDepth(view.state) > 0,
+    canRedo: () => !!view && redoDepth(view.state) > 0,
+    canCut: () => !!view && !view.state.selection.main.empty,
+    canCopy: () => !!view && !view.state.selection.main.empty,
+    canPaste: () => !!view && !view.state.readOnly,
+    undo: () => {
+      if (!view) return
+      view.focus()
+      undo(view)
+    },
+    redo: () => {
+      if (!view) return
+      view.focus()
+      redo(view)
+    },
+    cut: async () => {
+      if (!view || view.state.readOnly) return
+      const r = view.state.selection.main
+      if (r.empty) return
+      const text = view.state.sliceDoc(r.from, r.to)
+      if (!(await writeClipboardText(text))) return
+      view.focus()
+      view.dispatch({
+        changes: { from: r.from, to: r.to, insert: '' },
+        selection: { anchor: r.from }
+      })
+    },
+    copy: async () => {
+      if (!view) return
+      const r = view.state.selection.main
+      if (r.empty) return
+      await writeClipboardText(view.state.sliceDoc(r.from, r.to))
+    },
+    paste: async () => {
+      if (!view || view.state.readOnly) return
+      const text = await readClipboardText()
+      if (text === null) {
+        ws.notify('无法读取剪贴板，请检查浏览器 / 系统的剪贴板权限')
+        return
+      }
+      if (!text) return
+      const r = view.state.selection.main
+      view.focus()
+      view.dispatch({
+        changes: { from: r.from, to: r.to, insert: text },
+        selection: { anchor: r.from + text.length }
+      })
+    },
+    selectAll: () => {
+      if (!view) return
+      view.focus()
+      selectAll(view)
+    }
+  })
 })
 
 /** 大纲点击 → 跳转行 */
@@ -175,6 +236,8 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  unregisterMenu?.()
+  unregisterMenu = null
   if (view) savePos(cmPositions, statePath, { pos: view.state.selection.main.head, scroll: view.scrollDOM.scrollTop })
   window.removeEventListener('xmd-goto', onGoto as EventListener)
   view?.destroy()

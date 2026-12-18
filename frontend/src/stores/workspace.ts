@@ -43,6 +43,11 @@ export interface Settings {
    * PC 版恒为 pc；移动端版可选 mobile（手机）/ tablet（平板，有空间时用 PC 界面）
    */
   deviceMode: DeviceMode
+  /**
+   * 平板模式下的右键菜单：app＝软件自带的 Vue 全局右键菜单；system＝系统默认菜单。
+   * PC 版固定使用软件自带菜单（不提供该设置项）。
+   */
+  contextMenu: 'app' | 'system'
   /** PC 端左侧文件树宽度（px），可拖拽调整 */
   sidebarWidth: number
   /** PC 端右侧大纲宽度（px），可拖拽调整 */
@@ -77,6 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pandocPath: '',
   exportOutline: true,
   deviceMode: DEFAULT_DEVICE_MODE,
+  contextMenu: 'app',
   sidebarWidth: 230,
   outlineWidth: 220,
   splitRatio: 0.5,
@@ -226,6 +232,10 @@ export const useWorkspace = defineStore('workspace', {
         // 界面模式编译期固定：历史存储里的 auto/pc 等一律收敛到本版本允许的值
         if (k === 'deviceMode') {
           this.settings.deviceMode = normalizeDeviceMode(v)
+          continue
+        }
+        if (k === 'contextMenu') {
+          this.settings.contextMenu = v === 'system' ? 'system' : 'app'
           continue
         }
         // 旧的「深色主题」条目合并成基础主题：深/浅色统一跟随应用主题

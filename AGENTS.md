@@ -327,6 +327,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File d:\MoDown\mobile\build-hap.p
 | **应用图标**（PC exe / Android launcher+splash / 网页 favicon，一套生成） | `tools/make-icon.ps1`（纯 GDI+，无外部依赖）。改一次标志要同步：`Draw-Mark` 栅格、脚本内联的 `icon.svg`、`ic_launcher_foreground.xml`、`drawable/splash_icon.xml` 矢量路径 |
 | 文字可选中范围（控件禁选 / 编辑器·浏览区·输入栏可选） | `frontend/src/styles/global.css`（`html,body` 全局 `user-select:none` + 白名单放开内容区，再对 chrome 类名显式 `:none`） |
 | 长按菜单与「幽灵菜单」抑制 | `frontend/src/composables/longpress.ts`（模块级 `lastTouchAt` / `classifyContextMenu` / `noteMenuOpened` / `noteMenuClosed` / `menuSuppressed`），消费方 `frontend/src/components/{TreeItem,FileTree}.vue` |
+| 全局 Vue 右键菜单（PC / 平板模式；平板设置项 `contextMenu`：系统默认 / 软件自带） | `frontend/src/components/GlobalContextMenu.vue`、`frontend/src/composables/editorMenu.ts`、`frontend/src/utils/clipboard.ts`；编辑器适配在 `RichEditor.vue` / `CodeEditor.vue` / `MonacoEditor.vue`，桌面壳在 `desktop/main.go` 关闭 `EnableDefaultContextMenu` |
 | 文件树工具栏（新建 / 新建目录 / 导入 / 打开 / **刷新**） | `frontend/src/components/FileTree.vue` |
 | 平板 / 触控设备唤起输入法 | `frontend/src/composables/softKeyboard.ts`（安卓壳兜底 + 诊断回执，走 `mobile/Android/.../XmdFsPlugin.java` 的 `@PluginMethod showKeyboard`）、`frontend/src/utils/device.ts` 的 `stableLayoutSize`（**键盘压矮视口不换外壳**，否则编辑器 DOM 被卸载、焦点丢失）、`frontend/src/components/Editor.vue`（安卓禁用 Monaco）、`mobile/Android/app/src/main/{AndroidManifest.xml,java/com/modown/app/MainActivity.java}` 的 `adjustResize`、`frontend/index.html` 的 `interactive-widget=resizes-content` |
 | 全局样式（顶栏、文件树、编辑器、移动端、深色） | `frontend/src/styles/global.css` |

@@ -52,9 +52,9 @@ func main() {
 		MinWidth:         minWinWidth,
 		MinHeight:        minWinHeight,
 		WindowStartState: startState,
-		// Wails 正式版（非 debug）默认关闭 WebView2 右键菜单，这里显式打开：
-		// 编辑器内需要原生的 复制/粘贴/全选 等菜单；文件树自己的右键菜单会自行阻止默认行为
-		EnableDefaultContextMenu: true,
+		// 默认右键菜单改由前端 Vue 全局右键菜单接管（PC / 平板模式）：
+		// 关闭 WebView2 原生的 复制/粘贴/全选 菜单，避免系统菜单与软件自带菜单同时出现
+		EnableDefaultContextMenu: false,
 		// 拖文件进窗口：绝对路径经 window.runtime.OnFileDrop 交给前端。
 		// 不设 DisableWebViewDrop —— 编辑器自己还要用 HTML5 拖拽往正文里插图片
 		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},

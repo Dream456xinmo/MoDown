@@ -106,6 +106,9 @@ const px = computed(() => props.size || 16)
     <template v-else-if="name === 'tablet'"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M11 18h2" /></template>
     <template v-else-if="name === 'auto-device'"><rect x="2" y="4" width="13" height="10" rx="1.6" /><path d="M6 18h5" /><path d="M8.5 14v4" /><rect x="17" y="10" width="5" height="11" rx="1.4" /></template>
     <template v-else-if="name === 'copy'"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></template>
+    <template v-else-if="name === 'cut'"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12" /></template>
+    <template v-else-if="name === 'paste'"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M9 12h6M9 16h4" /></template>
+    <template v-else-if="name === 'select-all'"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M7 12h10M12 7v10" /></template>
     <template v-else-if="name === 'check'"><path d="m4 12 5.5 5.5L20 6.5" /></template>
     <template v-else-if="name === 'refresh'"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 4v5h-5" /></template>
   </svg>

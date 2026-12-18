@@ -39,7 +39,7 @@ const sections: { id: SectionId; label: string; icon: string; keywords: string }
     id: 'ui',
     label: '界面与布局',
     icon: 'panel-left',
-    keywords: '界面 布局 主题 分屏 大纲 颜色 版本 宽度 拖拽 行号'
+    keywords: '界面 布局 主题 分屏 大纲 颜色 版本 宽度 拖拽 行号 右键菜单 系统默认 软件自带'
   },
   {
     id: 'editor',
@@ -223,6 +223,22 @@ const appVersion = '0.1.0'
             <div class="row" v-else>
               <span>版本</span>
               <span class="ro-value">PC版</span>
+            </div>
+            <!-- 仅平板设备提供：PC 模式固定使用软件自带 Vue 右键菜单 -->
+            <div class="row" v-if="ws.settings.deviceMode === 'tablet'">
+              <span>右键菜单</span>
+              <select
+                :value="ws.settings.contextMenu"
+                @change="
+                  ws.updateSetting(
+                    'contextMenu',
+                    ($event.target as HTMLSelectElement).value as 'app' | 'system'
+                  )
+                "
+              >
+                <option value="system">系统默认</option>
+                <option value="app">软件自带</option>
+              </select>
             </div>
             <div class="row">
               <span>分屏模式（左编辑 / 右预览）</span>

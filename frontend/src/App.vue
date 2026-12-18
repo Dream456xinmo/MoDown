@@ -9,6 +9,7 @@ import {
   stableLayoutSize,
   isAndroidShell,
   CAN_SWITCH_DEVICE,
+  IS_MOBILE_BUILD,
   type DeviceMode,
   type LayoutSize
 } from './utils/device'
@@ -21,6 +22,7 @@ import { bridge } from './bridge'
 import type { OpenTarget } from './bridge/types'
 import TopBar from './components/TopBar.vue'
 import FileTree from './components/FileTree.vue'
+import GlobalContextMenu from './components/GlobalContextMenu.vue'
 import Editor from './components/Editor.vue'
 import LoadingHint from './components/LoadingHint.vue'
 import OutlinePane from './components/OutlinePane.vue'
@@ -186,6 +188,17 @@ function onSheetTouchEnd() {
 const isMobile = computed(
   () => effectiveLayout(ws.settings.deviceMode, layoutSize.value.w, layoutSize.value.h) === 'mobile'
 )
+/**
+ * 全局 Vue 右键菜单是否接管浏览器 / WebView 默认菜单：
+ * - PC 模式：始终使用软件自带菜单；
+ * - 平板模式：按设置（系统默认 / 软件自带），仅在 PC 外壳下生效；
+ * - 手机外壳：保持原有长按菜单，不启用全局右键菜单。
+ */
+const customContextMenu = computed(() => {
+  if (isMobile.value) return false
+  if (IS_MOBILE_BUILD) return ws.settings.contextMenu !== 'system'
+  return true
+})
 const deviceText = computed(() => deviceLabel(ws.settings.deviceMode))
 const deviceIco = computed(() => deviceIcon(ws.settings.deviceMode))
 
@@ -581,6 +594,9 @@ greet("MoDown")
       <span class="sb-meta">{{ deviceText }}</span>
       <span class="sb-meta" v-if="ws.stats.lines">{{ ws.stats.lines }} 行 · {{ ws.stats.words }} 词</span>
     </footer>
+
+    <!-- 全局右键菜单：PC 模式 / 平板模式接管默认右键菜单（Teleport 到 body，层级高于设置弹窗与编辑器浮层） -->
+    <GlobalContextMenu :enabled="customContextMenu" />
 
     <SettingsDialog v-if="showSettings" :mobile="isMobile" @close="showSettings = false" />
     <!-- 顺序有讲究：路径选择框在前、通用对话框在后，这样对话框里再弹出的

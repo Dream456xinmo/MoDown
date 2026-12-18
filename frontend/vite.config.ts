@@ -51,6 +51,11 @@ export default defineConfig(({ mode }) => ({
       }
     }
   },
+  // Monaco 的 worker 通过 ?worker 懒加载，不能被 Vite dev 预构建（预构建会让 worker 入口
+  // 指向不存在的 .vite/deps/*worker* 文件，本地打开 VSCode 编辑器时一直卡在加载中）
+  optimizeDeps: {
+    exclude: ['monaco-editor']
+  },
   server: {
     port: 5173
   }

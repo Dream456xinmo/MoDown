@@ -14,6 +14,8 @@ import { CodeBlockHighlight } from '../utils/tiptapCodeHighlight'
 import { TrailingParagraph } from '../utils/tiptapTrailingParagraph'
 import { resolveAssetSrc } from '../utils/assetSrc'
 import { richPositions, savePos } from '../utils/editorState'
+import { registerEditorMenuAdapter } from '../composables/editorMenu'
+import { readClipboardText, writeClipboardText } from '../utils/clipboard'
 import EditorToolbar from './EditorToolbar.vue'
 
 const ws = useWorkspace()
@@ -22,6 +24,7 @@ const editorRef = shallowRef<Editor | null>(null)
 let suppress = false
 /** 当前正文对应的文件路径（切换时用来保存/恢复光标与滚动） */
 let statePath = ''
+let unregisterMenu: (() => void) | null = null
 
 /**
  * 编辑器 ↔ store 的对应关系。
@@ -86,6 +89,53 @@ onMounted(() => {
   editorRef.value = editor
   boundText = ws.content
   statePath = ws.currentPath
+
+  // 全局右键菜单：富文本的撤销 / 剪切 / 复制 / 粘贴 / 全选走 Tiptap 自己的命令
+  const selectedText = () => {
+    const { from, to } = editor.state.selection
+    return from === to ? '' : editor.state.doc.textBetween(from, to, '\n')
+  }
+  unregisterMenu = registerEditorMenuAdapter(editor.view.dom, {
+    canUndo: () => editor.can().undo(),
+    canRedo: () => editor.can().redo(),
+    canCut: () => editor.state.selection.from !== editor.state.selection.to,
+    canCopy: () => editor.state.selection.from !== editor.state.selection.to,
+    canPaste: () => true,
+    undo: () => {
+      editor.chain().focus().undo().run()
+    },
+    redo: () => {
+      editor.chain().focus().redo().run()
+    },
+    cut: async () => {
+      const text = selectedText()
+      if (!text) return
+      if (await writeClipboardText(text)) editor.chain().focus().deleteSelection().run()
+    },
+    copy: async () => {
+      const text = selectedText()
+      if (text) await writeClipboardText(text)
+    },
+    paste: async () => {
+      const text = await readClipboardText()
+      if (text === null) {
+        ws.notify('无法读取剪贴板，请检查浏览器 / 系统的剪贴板权限')
+        return
+      }
+      if (text) {
+        // insertContent 会把字符串当 HTML 解析：先转义，避免正文里的 < > & 被当标签吃掉
+        const safe = text
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/\r?\n/g, '<br>')
+        editor.chain().focus().insertContent(safe).run()
+      }
+    },
+    selectAll: () => {
+      editor.chain().focus().selectAll().run()
+    }
+  })
 
   const el = host.value!
   el.addEventListener('drop', onDrop)
@@ -181,6 +231,8 @@ function toSourceMode() {
 }
 
 onBeforeUnmount(() => {
+  unregisterMenu?.()
+  unregisterMenu = null
   const ed = editorRef.value
   if (ed) {
     const scroller = ed.view.dom.closest('.rich-scroll') as HTMLElement | null
