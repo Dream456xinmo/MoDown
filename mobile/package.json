@@ -1,7 +1,7 @@
 {
   "name": "modown-mobile",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.2",
   "type": "module",
   "description": "MoDown 移动端壳工程：Capacitor（Android）+ 鸿蒙 ArkWeb，复用 frontend 的 mobile 产物",
   "scripts": {
