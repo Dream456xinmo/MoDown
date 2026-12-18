@@ -15,8 +15,9 @@ import IconSvg from './IconSvg.vue'
  * - 平板模式：由设置里的「右键菜单」决定用软件自带（本组件）还是系统默认；
  * - 文件树已有自己的专用菜单（打开 / 新建 / 重命名 / 删除），它们会 preventDefault，
  *   本组件在 window 冒泡阶段看到 defaultPrevented 就跳过，不会重复弹；
- * - 编辑器（Tiptap / CodeMirror / Monaco）与输入框的撤销、剪切、复制、粘贴、全选，
- *   按落点走各自的适配器或浏览器原生编辑命令，尽量不破坏选区与焦点。
+ * - 编辑器（Tiptap / CodeMirror）与输入框的撤销、剪切、复制、粘贴、全选，
+ *   按落点走各自的适配器或浏览器原生编辑命令，尽量不破坏选区与焦点；
+ * - VSCode（Monaco）编辑区保留 Monaco 自带右键菜单，本组件直接跳过。
  */
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
 const ws = useWorkspace()
@@ -538,6 +539,8 @@ function onContextMenu(e: MouseEvent) {
   if (!props.enabled) return
   const el = e.target instanceof Element ? e.target : null
   if (el?.closest('.ctx-global-menu, .ctx-global-mask')) return
+  // VSCode（Monaco）编辑区使用 Monaco 自带右键菜单，不走全局 Vue 菜单
+  if (el?.closest('.monaco-editor, .monaco-menu')) return
   // 文件树 / 内联输入等已有自己的右键处理（会 preventDefault 或 stopPropagation）
   if (e.defaultPrevented) return
   if (el?.closest('.ctx-menu, .ctx-mask')) return

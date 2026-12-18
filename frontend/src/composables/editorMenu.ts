@@ -1,9 +1,10 @@
 /**
  * 编辑器与全局右键菜单之间的适配器注册表。
  *
- * 三种编辑器（Tiptap / CodeMirror / Monaco）的选区、撤销栈与剪贴板操作都走各自的 API，
- * 不能靠浏览器 execCommand 猜。每个编辑器挂载时把自己的根元素 + 适配器注册进来，
- * 全局右键菜单按右键落点找到对应适配器，菜单项与可用状态统一读它。
+ * Tiptap / CodeMirror 的选区、撤销栈与剪贴板操作都走各自的 API，不能靠浏览器
+ * execCommand 猜。每个编辑器挂载时把自己的根元素 + 适配器注册进来，全局右键菜单
+ * 按右键落点找到对应适配器，菜单项与可用状态统一读它。
+ * （VSCode / Monaco 的编辑区保留 Monaco 自带右键菜单，不注册适配器。）
  */
 
 export interface EditorMenuAdapter {
